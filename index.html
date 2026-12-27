@@ -4009,12 +4009,18 @@ const Suo={p:null,rp:null,D:{},sor:null,el:null,
  async quanto(r,k){const x=this.trova(r,k);return!x?0:x.dur||await this.durata(x.src)||7},
  // musica pescata a caso, senza ripetere finché non sono uscite tutte
  pesca(L){const k=L.join();if(this.sk!==k||!this.sacco.length){this.sk=k;let s=mischia(L);if(s.length>1&&s[0]===this.ult)s.push(s.shift());this.sacco=s}return this.ult=this.sacco.shift()},
- ferma(){if(this.sor){try{this.sor.stop()}catch(e){}this.sor=null}this.q=0},
- async suona(src){if(!AC||!suoni)return false;this.ferma();const q=this.q=Math.random();try{speechSynthesis.cancel()}catch(e){}
-  try{let b=decod[src];if(!b){let u;if(src.startsWith('data:')){const t=atob(src.slice(src.indexOf(',')+1));u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);u=u.buffer}else{const x=await fetch(src);if(!x.ok)throw 0;u=await x.arrayBuffer()}b=await new Promise((ok,no)=>AC.decodeAudioData(u,ok,no));decod[src]=b}
-   if(this.q!==q)return true;const o=AC.createBufferSource();o.buffer=b;o.connect(AC.destination);o.start();this.sor=o;parlaSu(b.duration);return true}catch(e){return false}},
+ ferma(){if(this.sor){try{this.sor.stop()}catch(e){}this.sor=null}if(this.el2&&this.va2){this.va2=0;this.el2.pause()}this.q=0},
+ async byte(src){if(!src.startsWith('data:')){const x=await fetch(src);if(!x.ok)throw Error('file non trovato');return x.arrayBuffer()}const t=atob(src.slice(src.indexOf(',')+1)),u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u.buffer},
+ // iPhone può lasciare il motore audio "interrotto" dopo blocco schermo, chiamate o altre app: prima si prova a svegliarlo
+ async pronto(){if(!AC)return false;if(AC.state!=='running')try{await Promise.race([AC.resume(),new Promise(o=>setTimeout(o,500))])}catch(e){}return AC.state==='running'},
+ // prima via: motore audio. Seconda via: un normale elemento audio già sbloccato dal primo tocco
+ async suona(src,forza){if(!suoni&&!forza)return false;this.ferma();const q=this.q=Math.random();this.err='';try{speechSynthesis.cancel()}catch(e){}
+  try{if(await this.pronto()){let b=decod[src];if(!b){const u=await this.byte(src);b=await new Promise((ok,no)=>{const t=setTimeout(()=>no(Error('decodifica lenta')),4000),fine=f=>v=>{clearTimeout(t);f(v)};const z=AC.decodeAudioData(u,fine(ok),fine(e=>no(e||Error('decodifica'))));if(z&&z.catch)z.catch(()=>{})});decod[src]=b}
+    if(this.q!==q)return true;const o=AC.createBufferSource();o.buffer=b;o.connect(AC.destination);o.start();this.sor=o;parlaSu(b.duration);return true}}catch(e){this.err=e&&e.message||''}
+  if(this.q!==q)return true;
+  try{const U=this.url=this.url||{};if(!U[src])U[src]=src.startsWith('data:')?URL.createObjectURL(new Blob([await this.byte(src)],{type:'audio/mp4'})):src;if(this.q!==q)return true;const a=this.el2=this.el2||new Audio();a.src=U[src];this.va2=1;await a.play();parlaSu(isFinite(a.duration)&&a.duration||5);return true}catch(e){this.err=(e&&e.name||'')+' '+(e&&e.message||this.err);return false}},
  // la musica lunga usa un solo elemento audio, sbloccato dal primo tocco: su iPhone altrimenti non parte
- sblocca(){if(this.el)return;const a=this.el=new Audio();a.src='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';a.play().catch(()=>{})}
+ sblocca(){if(this.el)return;[this.el=new Audio(),this.el2=new Audio()].forEach(a=>{a.src='data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==';a.play().catch(()=>{})})}
 };
 const suonoQui=()=>(V.nome==='tv'?voce:vTel||!!(V.r&&V.r.solo))&&!muto();
 // numero uscito: audio vero se c'è, altrimenti la voce dice il numero
@@ -4046,6 +4052,8 @@ const Bg={b:null,p:null,g:null,L:[],pos:0,on:false,t:0,
  aggiusta(){if(this.g&&this.on)this.g.gain.setTargetAtTime(this.vol(),AC.currentTime,.18)}
 };
 function sfondo(){const r=V.r;if(eScost(r)&&r.stato==='gioco'&&r.s.sfondo!==0&&AC&&suoni&&suonoQui()&&!$('mus')){Bg.parti();Bg.aggiusta()}else if(AC)Bg.ferma()}
+// ogni tocco e ogni ritorno sull'app risvegliano l'audio
+const sveglione=()=>{if(AC&&AC.state!=='running')AC.resume().catch(()=>{})};document.addEventListener('pointerup',sveglione);document.addEventListener('visibilitychange',()=>document.hidden||sveglione());
 document.addEventListener('click',()=>setTimeout(()=>{sfondo();const t=$('tvoce');if(V.nome==='tv'&&t&&AC&&t.classList.contains('chiama')){t.classList.remove('chiama');t.textContent=voce?'Voce accesa':'Voce spenta'}},60));
 // mentre parla qualcuno la musica scende e Suellen muove la bocca
 function parlaSu(d){Bg.giu=true;Bg.aggiusta();const e=document.querySelector('.sc-su');if(e)e.classList.add('parla');clearTimeout(Suo.pt);Suo.pt=setTimeout(()=>{Bg.giu=false;Bg.aggiusta();const e=document.querySelector('.sc-su');if(e)e.classList.remove('parla')},d*1000+250)}
@@ -4080,7 +4088,7 @@ function impScost(r,att){const s=r.s;if(r.gioco!=='tombola')return'';const ver=a
  ${yt.map((y,i)=>`<div class="ytr"><img src="https://i.ytimg.com/vi/${esc(y.split('@')[0])}/default.jpg" alt="Anteprima del video" width="80" height="60"><span>Video ${i+1}${y.includes('@')?`<small>parte da ${Math.floor(y.split('@')[1]/60)}:${String(y.split('@')[1]%60).padStart(2,'0')}</small>`:''}</span><button class="b s" data-yto="${i}">Togli</button></div>`).join('')}<label for="yl">Link di YouTube<input id="yl" type="text" autocomplete="off" placeholder="https://youtu.be/…"></label><button class="b s" data-yta="1">Aggiungi il link</button><p class="muto">Di YouTube si sentono 20 secondi. Per partire dal ritornello, metti nel link il punto di inizio, per esempio <b>?t=45</b>.</p>`:''}</div>`}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-sasc],[data-yta],[data-yto],[data-salta]');if(!b||!V.r)return;const d=b.dataset;
  if(d.salta)return MOTORE.saltaMusica();
- if(d.sasc){const x=Suo.trova({suo:V.srep},d.sasc);if(x)Suo.suona(x.src).then(k=>k||avviso('Audio non trovato'));return}
+ if(d.sasc){const x=Suo.trova({suo:V.srep},d.sasc);if(x)Suo.suona(x.src,true).then(k=>k||avviso('Audio non partito: '+(Suo.err||'riprova').slice(0,70)));return}
  const s=copia(V.r.s);s.yt=s.yt||[];if(d.yto)s.yt.splice(+d.yto,1);else{const y=leggiYT($('yl').value);if(!y)return avviso('Questo non sembra un link di YouTube');if(s.yt.includes(y))return avviso('Questo link c\'è già');if(s.yt.length>=30)return avviso('Massimo 30 link');s.yt.push(y);$('yl').value='';avviso('Musica aggiunta')}
  loc.set('nap-yt',JSON.stringify(s.yt));salva(s)});
 
