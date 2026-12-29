@@ -270,6 +270,8 @@ body.scost{background-color:#ff9a78}.scb{display:grid;gap:10px;background:#ffe3d
 #sorp.gtv .sp-fig{width:44vh}#sorp.gtv .sp-fig b{font-size:12vh;border-width:1vh}#sorp.gtv h2{font-size:15vh}#sorp.gtv p{font-size:4.6vh;border-radius:2.4vh;padding:1.2vh 3.4vh}#sorp.gtv .sp-pz{width:11vh;height:11vh;margin:-5.5vh}
 #sorp.sp3{--c:#ffd92e!important;animation:sp-oro .8s steps(1) 4}@keyframes sp-oro{0%{background:#ffd92e}50%{background:#fff}}#sorp.sp4 .sp-box{animation:trema4 .13s linear 12}#sorp.sp4{animation:sp-lava .8s steps(1) 3}@keyframes sp-lava{0%{background:#e4281e}50%{background:#ff9d3f}}#sorp.sp6 .sp-fig{animation:sp-scappa 1.1s cubic-bezier(.3,0,.2,1) both}@keyframes sp-scappa{0%{transform:translateX(-90vw)}40%{transform:translateX(50vw) scaleX(1)}41%{transform:translateX(50vw) scaleX(-1)}80%{transform:translateX(-8vw) scaleX(-1)}100%{transform:none}}
 @media (prefers-reduced-motion:reduce){.sp-rag,.sp-fig svg,.sospeso .ruo,#sorp,#sorp.sp3,#sorp.sp4,#sorp.sp4 .sp-box{animation:none}.sp-pz{display:none}}
+
+#taud{position:fixed;left:30%;bottom:18px;transform:translateX(-50%);z-index:59;background:var(--rosso);color:#fff;border:6px solid var(--ink);border-radius:26px;padding:12px 30px;box-shadow:0 7px 0 var(--ink);font:inherit;text-align:center;cursor:pointer;animation:taud 1.1s ease-in-out infinite}#taud b{display:block;font:400 clamp(24px,4.4vh,48px)/1.15 'Bowlby One',Impact,sans-serif}#taud span{font-weight:700;font-size:clamp(15px,2.6vh,28px)}@keyframes taud{50%{transform:translateX(-50%) scale(1.05)}}@media(orientation:portrait){#taud{left:50%;bottom:135px;width:86vw}}
 </style></head><body>
 <div id="avvisi" role="status"></div><div id="app"></div><div id="demo"></div><div id="sopra"></div><div id="toast" role="status" aria-live="polite"></div>
 <script src="config.js"></script>
@@ -3227,13 +3229,20 @@ const link=h=>location.href.split(/[?#]/)[0]+'#'+h;
 const suonaAz=(f)=>{document.addEventListener('click',f,{once:true})};
 
 /* ---- audio e voce ---- */
-let AC=null,voce=loc.get('nap-voce')!=='0';
+let AC=null,voce=true;
 let suoni=loc.get('nap-suoni')!=='0';
 // con "audio solo dalla TV" i telefoni restano zitti
 const muto=()=>!!(V.r&&V.r.s&&V.r.s.soloTv&&!V.r.solo&&V.nome!=='tv');
 function nota(f,d,t,ty,vol){if(!AC||!suoni||muto())return;const o=AC.createOscillator(),g=AC.createGain(),s=AC.currentTime+(t||0);o.type=ty||'triangle';o.frequency.value=f;g.gain.setValueAtTime(vol||.22,s);g.gain.exponentialRampToValueAtTime(.001,s+d);o.connect(g);g.connect(AC.destination);o.start(s);o.stop(s+d)}
 function sveglia(){try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();AC.resume()}catch(e){}if(typeof Suo!=='undefined')Suo.sblocca();try{speechSynthesis.speak(new SpeechSynthesisUtterance(''))}catch(e){}schermo()}
 document.addEventListener('click',()=>{if(!AC)sveglia()});
+/* ---- audio della TV: a ogni apertura è tutto acceso, serve solo un tocco o OK sul telecomando perché il browser lo permetta ---- */
+let tAcc=0;const sessione=t=>{try{if(navigator.audioSession)navigator.audioSession.type=t}catch(e){}}; // su iPhone collegato alla TV suona anche col tasto silenzioso
+const tvSente=()=>!!AC&&AC.state==='running'&&voce&&suoni;
+function statoAudio(){const b=$('tvoce');if(V.nome!=='tv'||!b)return;const ok=tvSente(),ch=!ok&&!V.spenta;b.classList.toggle('chiama',ch);b.textContent=ok?'Audio acceso':V.spenta?'Audio spento':'Attiva audio';let e=$('taud');if(ch&&!e){e=document.createElement('button');e.id='taud';e.innerHTML='<b>Accendi l\'audio</b><span>Tocca lo schermo o premi OK sul telecomando</span>';document.querySelector('.tv').appendChild(e)}else if(!ch&&e)e.remove()}
+function accendiTv(){const prima=tvSente();tAcc=Date.now();V.spenta=false;voce=suoni=true;sveglia();const io=V,fatto=()=>{if(V!==io)return;statoAudio();if(!prima&&tvSente()&&!V.det){V.det=1;din();avviso('Audio acceso. Se non senti niente, alza il volume della TV');sfondo();if(V.r)dTv()}};if(AC){AC.onstatechange=()=>{statoAudio();if(AC.state==='running')fatto()};AC.resume().then(fatto).catch(()=>{})}setTimeout(fatto,300)}
+document.addEventListener('click',e=>{if(V.nome==='tv'&&!V.spenta&&!tvSente()&&!(e.target.closest&&e.target.closest('.tvb')))accendiTv()});
+document.addEventListener('keydown',e=>{if(V.nome==='tv'&&!V.spenta&&!tvSente()&&!/^(Tab|Shift|Alt|Meta|Control|Escape)/.test(e.key))accendiTv()});
 let blocco=null;async function schermo(){try{if(navigator.wakeLock&&(!blocco||blocco.released))blocco=await navigator.wakeLock.request('screen')}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&V.nome!=='home')schermo()});
 // suono di una moneta che tintinna: note metalliche acute sovrapposte
@@ -3269,7 +3278,7 @@ if(!location.hash&&(loc.get('nap-tv')==='1'||!PROVA&&eTv()))history.replaceState
 let tvCod=null;
 function tvAttendi(){put('t0',`${logo()}<h1>TV pronta</h1>`);put('t1',`<div class="att"><div>${scena()}</div><div><div class="qr tvp"><p class="t">Apri una giocata dal telefono</p><p>Compare qui da sola. Non devi scrivere più niente, neanche per le prossime.</p></div></div></div>`)}
 async function vTvSola(){if(largo()||eTv())loc.set('nap-tv','1');if(tvCod)V.code=tvCod;V.sola=1;const io=V;if(tvCod)vTv();else{telaioTv();tvAttendi()}try{await DB.entra()}catch(e){avviso('Non riesco a collegarmi');return}if(V!==io)return;V.off.push(DB.on(DOVE,d=>{const c=d&&d.code||null;if(V===io&&c!==tvCod){tvCod=c;setTimeout(()=>V===io&&rotta(),0)}}))}
-function rotta(){if($('mus'))togliMus();Suo.ferma();if(AC){Bg.ferma();BgR.ferma()}BgR.muta=false;document.body.classList.remove('scost','sospeso');if($('sorp'))$('sorp').remove();V.off.forEach(f=>f());clearInterval(V.t);clearTimeout(animT);animT=0;V={nome:'',off:[]};visto={};vistoK=null;$('sopra').innerHTML='';window.scrollTo(0,0);
+function rotta(){if($('mus'))togliMus();Suo.ferma();if(AC){Bg.ferma();BgR.ferma()}BgR.muta=false;document.body.classList.remove('scost','sospeso');if($('sorp'))$('sorp').remove();V.off.forEach(f=>f());clearInterval(V.t);clearTimeout(animT);animT=0;V={nome:'',off:[]};voce=true;suoni=loc.get('nap-suoni')!=='0';sessione('auto');visto={};vistoK=null;$('sopra').innerHTML='';window.scrollTo(0,0);
  const h=decodeURIComponent(location.hash.slice(1)),m=h.match(/^(tv|gioca|admin)-(.+)$/);document.body.className=(h==='tv'||h.startsWith('tv-')?'':'tel')+(PROVA?' prova':'');
  if(m){V.code=m[2].toUpperCase();ultimaStanza=V.code;sess.set('nap-ultima',V.code)}
  if(h==='tv')vTvSola();else if(h==='admin')vAdmin();else if(h==='smorfia')vSmorfia();else if(h==='classifica')vClass();else if(m&&m[1]==='admin')vConsole();else if(m&&m[1]==='tv')vTv();else if(m)vGioca();else vHome();barra()}
@@ -3476,7 +3485,7 @@ const frase=c=>{const u=c.ultima;return u?`${c.posti[u.chi].nome}: ${nomeCarta(u
 /* ---- TV ---- */
 function qrSvg(t){const q=qrcode(0,'M');q.addData(t);q.make();const n=q.getModuleCount();let d='';for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(q.isDark(y,x))d+=`M${x} ${y}h1v1h-1z`;return`<svg viewBox="-1 -1 ${n+2} ${n+2}" shape-rendering="crispEdges" role="img" aria-label="QR per entrare"><path d="${d}" fill="#141414"/></svg>`}
 function telaioTv(){V.nome='tv';$('app').onclick=$('app').onchange=$('app').oninput=null;V.gg=[];$('app').innerHTML=`<div class="tv"><div class="top" id="t0"></div><div id="t1" style="display:contents"></div><div id="t2"></div></div><div class="tvb"><button class="b s" id="tvoce"></button><button class="b s" id="tfs">Schermo intero</button>${V.sola?'<button class="b s" id="tesc">Esci dalla TV</button>':''}</div>`;if($('tesc'))$('tesc').onclick=()=>{loc.set('nap-tv','0');tvCod=null;vai('')};
- const vb=()=>{$('tvoce').classList.toggle('chiama',!AC);$('tvoce').textContent=!AC?'Attiva audio':voce?'Voce accesa':'Voce spenta'};vb();$('tvoce').onclick=()=>{if(!AC)sveglia();else{voce=!voce;loc.set('nap-voce',voce?'1':'0')}vb();din()};$('tfs').onclick=()=>{sveglia();vb();const d=document.documentElement;document.fullscreenElement?document.exitFullscreen():(d.requestFullscreen?d.requestFullscreen().catch(()=>avviso('Schermo intero non disponibile qui')):avviso('Schermo intero non disponibile qui'))};
+ voce=suoni=true;sessione('playback');V.spenta=false;statoAudio();$('tvoce').onclick=()=>{if(Date.now()-tAcc<900)return;if(!tvSente())accendiTv();else{V.spenta=true;voce=suoni=false;Suo.ferma();if(typeof fermaClip!=='undefined')fermaClip();try{speechSynthesis.cancel()}catch(e){}sfondo();statoAudio()}};$('tfs').onclick=()=>{accendiTv();const d=document.documentElement;document.fullscreenElement?document.exitFullscreen():(d.requestFullscreen?d.requestFullscreen().catch(()=>avviso('Schermo intero non disponibile qui')):avviso('Schermo intero non disponibile qui'))};
 }
 async function vTv(){telaioTv();const io=V;
  try{await DB.entra()}catch(e){avviso('Non riesco a collegarmi');return}if(V!==io)return;stanza(()=>{if(V.r&&!V.sola&&(PROVA||V.r.adminUid===DB.uid()&&V.r.motore===TAB))MOTORE.avvia(V.code);dTv()});giocatori(dTv);segui(dTv)}
@@ -4072,12 +4081,13 @@ function leggiYT(t){t=t.trim();const m=t.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/
 
 /* ---- sottofondo in loop: motore audio del gioco, perché su iPhone il volume di un normale audio non si può abbassare ---- */
 const Bg={file:'sottofondo.m4a',b:null,p:null,g:null,L:[],pos:0,on:false,t:0,
- carica(){return this.p=this.p||fetch(this.file).then(x=>{if(!x.ok)throw 0;return x.arrayBuffer()}).then(u=>new Promise((ok,no)=>AC.decodeAudioData(u,ok,no))).then(b=>this.b=b).catch(()=>{this.on=false;setTimeout(()=>this.p=null,20000)})},
+ // se il motore audio non riesce a leggere il file (succede su alcune TV) si passa a un normale elemento audio in loop
+ carica(){return this.p=this.p||Promise.race([fetch(this.file).then(x=>{if(!x.ok)throw 0;return x.arrayBuffer()}).then(u=>new Promise((ok,no)=>{const z=AC.decodeAudioData(u,ok,no);if(z&&z.catch)z.catch(()=>{})})),new Promise((o,no)=>setTimeout(no,25000))]).then(b=>this.b=b).catch(()=>{this.alt=this.alt||new Audio(this.file);this.alt.loop=true})},
  vol(){const s=V.r&&V.r.s||{};return(s.sfondo===2?.2:.1)*(this.giu?.3:1)},
  giro(da){const o=AC.createBufferSource(),f=AC.createGain(),t=AC.currentTime,D=this.b.duration;o.buffer=this.b;o.connect(f);f.connect(this.g);f.gain.setValueAtTime(.001,t);f.gain.linearRampToValueAtTime(1,t+2);f.gain.setValueAtTime(1,t+Math.max(2,D-da-3));f.gain.linearRampToValueAtTime(.001,t+Math.max(2.1,D-da));o.start(t,da);this.L.push(o);this.t0=t-da;clearTimeout(this.t);this.t=setTimeout(()=>{this.L=this.L.slice(-1);this.giro(0)},Math.max(1,D-da-3)*1000)},
- parti(){if(this.on)return;this.on=true;this.carica().then(()=>{if(!this.on||!this.b||this.L.length)return;this.g=AC.createGain();this.g.gain.value=this.vol();this.g.connect(AC.destination);this.giro(this.pos<this.b.duration-8?this.pos:0)})},
- ferma(){if(!this.on)return;this.on=false;clearTimeout(this.t);const L=this.L,g=this.g;this.L=[];if(!g||!L.length)return;this.pos=AC.currentTime-this.t0;g.gain.cancelScheduledValues(AC.currentTime);g.gain.setValueAtTime(g.gain.value,AC.currentTime);g.gain.linearRampToValueAtTime(.0001,AC.currentTime+.8);setTimeout(()=>L.forEach(o=>{try{o.stop()}catch(e){}}),900)},
- aggiusta(){if(this.g&&this.on)this.g.gain.setTargetAtTime(this.vol(),AC.currentTime,.18)}
+ parti(){if(this.on)return;this.on=true;this.carica().then(()=>{if(!this.on||this.L.length)return;if(!this.b){this.alt.volume=this.vol();const z=this.alt.play();if(z)z.catch(()=>{this.on=false;setTimeout(()=>{this.p=null},8000)});return}this.g=AC.createGain();this.g.gain.value=this.vol();this.g.connect(AC.destination);this.giro(this.pos<this.b.duration-8?this.pos:0)})},
+ ferma(){if(!this.on)return;this.on=false;if(this.alt)this.alt.pause();clearTimeout(this.t);const L=this.L,g=this.g;this.L=[];if(!g||!L.length)return;this.pos=AC.currentTime-this.t0;g.gain.cancelScheduledValues(AC.currentTime);g.gain.setValueAtTime(g.gain.value,AC.currentTime);g.gain.linearRampToValueAtTime(.0001,AC.currentTime+.8);setTimeout(()=>L.forEach(o=>{try{o.stop()}catch(e){}}),900)},
+ aggiusta(){if(this.alt&&this.on)this.alt.volume=this.vol();if(this.g&&this.on)this.g.gain.setTargetAtTime(this.vol(),AC.currentTime,.18)}
 };
 // musica della ruota: stesso meccanismo, tace da sola quando sta per uscire il risultato
 const BgR=Object.assign({},Bg,{file:'ruota.m4a',L:[],vol(){const s=V.r&&V.r.s||{};return this.muta?.0001:s.musR===2?.28:.15}});
@@ -4085,7 +4095,7 @@ function sfondoR(){const r=V.r;if(r&&r.gioco==='ruota'&&r.stato==='gioco'&&r.ru&
 function sfondo(){sfondoR();const r=V.r;if(eScost(r)&&r.stato==='gioco'&&r.s.sfondo!==0&&AC&&suoni&&suonoQui()&&!$('mus')){Bg.parti();Bg.aggiusta()}else if(AC)Bg.ferma()}
 // ogni tocco e ogni ritorno sull'app risvegliano l'audio
 const sveglione=()=>{if(AC&&AC.state!=='running')AC.resume().catch(()=>{})};document.addEventListener('pointerup',sveglione);document.addEventListener('visibilitychange',()=>document.hidden||sveglione());
-document.addEventListener('click',()=>setTimeout(()=>{sfondo();const t=$('tvoce');if(V.nome==='tv'&&t&&AC&&t.classList.contains('chiama')){t.classList.remove('chiama');t.textContent=voce?'Voce accesa':'Voce spenta'}},60));
+document.addEventListener('click',()=>setTimeout(()=>{sfondo();statoAudio()},60));
 // mentre parla qualcuno la musica scende e Suellen muove la bocca
 function parlaSu(d){Bg.giu=true;Bg.aggiusta();const e=document.querySelector('.sc-su');if(e)e.classList.add('parla');clearTimeout(Suo.pt);Suo.pt=setTimeout(()=>{Bg.giu=false;Bg.aggiusta();const e=document.querySelector('.sc-su');if(e)e.classList.remove('parla')},d*1000+250)}
 
